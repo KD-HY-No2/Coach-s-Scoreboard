@@ -1,0 +1,7 @@
+/* 7-segment "LED" digits for the Classic theme. DSEG by keshikan, SIL Open Font License (see assets/fonts). */
+@font-face {
+  font-family: 'DSEG7';
+  src: url('./assets/fonts/DSEG7Classic-Bold.woff2') format('woff2');
+  font-weight: 700;
+  font-display: swap;
+}
