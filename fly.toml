@@ -1,0 +1,19 @@
+# Fly.io settings for Coach's Scoreboard.
+# "app" must be unique across all of Fly.io. If deploy says the name is taken,
+# change it here (e.g. coach-s-scoreboard-2) and push again.
+app = "coach-s-scoreboard"
+primary_region = "ord"
+
+[build]
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # Sleeps when nobody is using it (keeps cost near zero), wakes up on the next visit
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"

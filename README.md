@@ -34,4 +34,8 @@ npm test         # rule tests
 npm run build    # production build in /dist
 ```
 
-Built with React, TypeScript and Vite. Pushing to `main` deploys to GitHub Pages automatically (see `.github/workflows/deploy.yml`).
+Built with React, TypeScript and Vite.
+
+## Deployment (Fly.io)
+
+Pushing to the test branch deploys to Fly.io automatically (`.github/workflows/fly-deploy.yml`). The repo needs a `FLY_API_TOKEN` secret. App name and settings live in `fly.toml`. `main` is kept as a save point of the last good version.
