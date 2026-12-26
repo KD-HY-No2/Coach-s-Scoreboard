@@ -8,11 +8,12 @@ import { IconCheck, IconTrash } from './Icons';
 
 export function describe(c: GameConfig): string {
   const parts: string[] = [];
+  if (c.mode === 'queens') parts.push(c.queens.rotation === 'queenSide' ? 'Queen’s side' : 'Loser swaps out');
   parts.push(`${c.teams.length} team${c.teams.length === 1 ? '' : 's'}`);
   if (c.scoring.target != null) parts.push(`to ${c.scoring.target}${c.scoring.winBy2 ? ', win by 2' : ''}`);
   if (c.clock.mode === 'down') parts.push(`${Math.round(c.clock.durationSec / 60)} min clock`);
   if (c.clock.mode === 'up') parts.push('stopwatch');
-  if (c.possession.enabled) parts.push(c.possession.autoToScorer ? `auto ${c.possession.label.toLowerCase()}` : c.possession.label.toLowerCase());
+  if (c.possession.enabled && c.mode !== 'queens') parts.push(c.possession.autoToScorer ? `auto ${c.possession.label.toLowerCase()}` : c.possession.label.toLowerCase());
   if (c.quickActions.length) parts.push(c.quickActions.map((q) => q.label).join(' '));
   return parts.join(' · ');
 }

@@ -1,20 +1,91 @@
 import { useState, type CSSProperties, type ReactNode } from 'react';
-import type { GameConfig, QuickAction, TeamConfig, Theme } from '../types';
+import type { GameConfig, QuickAction, Rotation, TeamConfig, Theme } from '../types';
 import { useAppState, useDispatch } from '../state/store';
 import { MAX_TEAMS, PALETTE, makeTeam } from '../defaults';
 import { uid, textOn } from '../lib/util';
 import { Modal } from './Modal';
 import { Field, Segmented, Stepper, Switch, TextInput } from './Controls';
-import { IconCheck, IconPlus, IconTrash } from './Icons';
+import { IconCheck, IconCrown, IconPlus, IconShuffle, IconTrash } from './Icons';
 
 export function SettingsPanel({ onClose }: { onClose: () => void }) {
-  const { config } = useAppState();
+  const { config, game } = useAppState();
   const dispatch = useDispatch();
+  const queens = config.mode === 'queens';
   const update = (patch: (c: GameConfig) => GameConfig) => dispatch({ type: 'updateConfig', config: patch(structuredClone(config)) });
 
   return (
     <Modal title="Game setup" onClose={onClose} variant="sheet">
       <p className="muted small">Changes apply instantly. Save them as a preset from the Presets menu to reuse later.</p>
+
+      <Section title="Game type">
+        <div className="mode-picker">
+          <button className={`mode-card ${!queens ? 'on' : ''}`} onClick={() => update((c) => ({ ...c, mode: 'standard' }))}>
+            <b>Standard game</b>
+            <small>Teams score against each other</small>
+          </button>
+          <button
+            className={`mode-card ${queens ? 'on' : ''}`}
+            onClick={() =>
+              update((c) => {
+                const teams = [...c.teams];
+                while (teams.length < 3) {
+                  let n = 0;
+                  while (teams.some((x) => x.id === `t${n + 1}`)) n++;
+                  const t = { ...makeTeam(n), name: `Team ${teams.length + 1}` };
+                  t.color = PALETTE.find((p) => !teams.some((x) => x.color === p)) ?? t.color;
+                  teams.push(t);
+                }
+                return { ...c, mode: 'queens', teams };
+              })
+            }
+          >
+            <b><IconCrown /> Queen of the Court</b>
+            <small>Rally wins, teams rotate in from a line</small>
+          </button>
+        </div>
+        {queens && (
+          <>
+            <div className="rotation-picker">
+              {(
+                [
+                  { value: 'queenSide', title: 'Winner moves to the Queen’s side', desc: 'Challengers always come in on the other side.' },
+                  { value: 'replaceLoser', title: 'Loser swaps out', desc: 'Winner stays where they are; next team takes the loser’s spot.' },
+                ] as { value: Rotation; title: string; desc: string }[]
+              ).map((o) => (
+                <button
+                  key={o.value}
+                  className={`rotation-card ${config.queens.rotation === o.value ? 'on' : ''}`}
+                  onClick={() => update((c) => ({ ...c, queens: { ...c.queens, rotation: o.value } }))}
+                >
+                  <span className="radio" />
+                  <span>
+                    <b>{o.title}</b>
+                    <small>{o.desc}</small>
+                  </span>
+                </button>
+              ))}
+            </div>
+            {config.queens.rotation === 'queenSide' && (
+              <Field label="Points only on the Queen’s side" hint="A challenger who wins moves up but doesn’t score">
+                <Switch
+                  label="Points only on the Queen's side"
+                  checked={config.queens.scoreOnlyOnQueenSide}
+                  onChange={(v) => update((c) => ({ ...c, queens: { ...c.queens, scoreOnlyOnQueenSide: v } }))}
+                />
+              </Field>
+            )}
+            <p className="muted small">
+              Each rally is worth 1 point to the team that wins it. Every team keeps its own running total. Use a
+              winning score or the clock below to decide the overall winner.
+            </p>
+            {config.teams.every((t) => (game.scores[t.id] ?? 0) === t.handicap) && (
+              <button className="btn ghost full" onClick={() => dispatch({ type: 'shuffleCourt' })}>
+                <IconShuffle /> Shuffle starting order
+              </button>
+            )}
+          </>
+        )}
+      </Section>
 
       <Section title="Teams">
         <div className="team-list">
@@ -50,10 +121,12 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
       </Section>
 
       <Section title="Scoring">
+{!queens && (
         <Field label="Points per tap" hint="How much a tap or click adds">
           <Stepper label="Points per tap" value={config.scoring.tapAmount} min={1} max={10}
             onChange={(v) => update((c) => ({ ...c, scoring: { ...c.scoring, tapAmount: v } }))} />
         </Field>
+        )}
         <Field label="Winning score" hint="Game ends when a team reaches it">
           <Switch label="Use a winning score" checked={config.scoring.target != null}
             onChange={(on) => update((c) => ({ ...c, scoring: { ...c.scoring, target: on ? 25 : null } }))} />
@@ -88,7 +161,8 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
         />
       </Section>
 
-      <Section title="Possession">
+{!queens && (
+            <Section title="Possession">
         <Field label="Show possession" hint="Arrow/serve indicator on each team">
           <Switch label="Show possession" checked={config.possession.enabled}
             onChange={(v) => update((c) => ({ ...c, possession: { ...c.possession, enabled: v } }))} />
@@ -109,6 +183,7 @@ export function SettingsPanel({ onClose }: { onClose: () => void }) {
           </>
         )}
       </Section>
+      )}
 
       <Section title="Clock">
         <Field label="Clock">

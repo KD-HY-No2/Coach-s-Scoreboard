@@ -61,3 +61,18 @@ export const IconTrophy = () => (
   <Svg><path d="M8 4h8v5a4 4 0 0 1-8 0V4Z" /><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9 17h6" /></Svg>
 );
 export const IconCheck = () => <Svg><path d="m5 12 5 5 9-10" /></Svg>;
+export const IconPhone = () => (
+  <Svg><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M11 18h2" /></Svg>
+);
+export const IconCrown = () => (
+  <Svg><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5L3 8Z" /></Svg>
+);
+export const IconShuffle = () => (
+  <Svg><path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" /></Svg>
+);
+export const IconCopy = () => (
+  <Svg><rect x="9" y="9" width="12" height="12" rx="2" /><path d="M5 15V5a2 2 0 0 1 2-2h8" /></Svg>
+);
+export const IconList = () => (
+  <Svg><path d="M9 6h11M9 12h11M9 18h11M4 6h0M4 12h0M4 18h0" /></Svg>
+);

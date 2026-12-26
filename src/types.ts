@@ -16,10 +16,19 @@ export interface QuickAction {
 }
 
 export type ClockMode = 'none' | 'down' | 'up';
+export type GameMode = 'standard' | 'queens';
+/** queenSide: the rally winner moves to the Queen's side; challengers always come in on the other side.
+ *  replaceLoser: the loser steps off and the next team takes their spot; the winner stays put. */
+export type Rotation = 'queenSide' | 'replaceLoser';
 export type Theme = 'modern' | 'classic' | 'minimal';
 
 export interface GameConfig {
   sport: string; // free text shown in presets, e.g. "Volleyball"
+  mode: GameMode;
+  queens: {
+    rotation: Rotation;
+    scoreOnlyOnQueenSide: boolean; // classic rule: challengers who win just move up, no point
+  };
   teams: TeamConfig[];
   scoring: {
     tapAmount: number; // points added by a tap/click
@@ -81,6 +90,14 @@ export interface GameState {
   results: GameResult[];
   lastScorer: string | null;
   scoreBump: Record<string, number>; // increments on each change, drives the animation
+  /** Queen of the Court: who is on court and who is waiting. a = Queen's side (or court side A). */
+  court: Court | null;
+}
+
+export interface Court {
+  a: string | null;
+  b: string | null;
+  queue: string[];
 }
 
 export interface AppState {
@@ -92,4 +109,5 @@ export interface AppState {
   presets: Preset[]; // the coach's own presets (built-ins live in code)
   activePresetId: string | null;
   locked: boolean;
+  remote: { enabled: boolean; room: string };
 }

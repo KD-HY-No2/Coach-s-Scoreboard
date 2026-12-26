@@ -1,6 +1,7 @@
 import type { AppState, ClockState, GameConfig, GameState, Preset } from '../types';
-import { findWinner, freshGame, leaderOf } from './logic';
+import { findWinner, freshGame, leaderOf, rallyEarnsPoint, rotateCourt, shuffled, syncCourt, initialCourt } from './logic';
 import { uid } from '../lib/util';
+import { DEFAULT_CONFIG } from '../defaults';
 
 export type Action =
   | { type: 'score'; teamId: string; delta: number }
@@ -25,9 +26,15 @@ export type Action =
   | { type: 'savePreset'; name: string }
   | { type: 'updatePreset'; id: string }
   | { type: 'deletePreset'; id: string }
-  | { type: 'toggleLock' };
+  | { type: 'toggleLock' }
+  | { type: 'rallyWin'; teamId: string }
+  | { type: 'shuffleCourt' }
+  | { type: 'clearResults' }
+  | { type: 'remoteEnable'; room: string }
+  | { type: 'remoteDisable' };
 
 const HISTORY_LIMIT = 200;
+const freshDefaults = (): GameConfig => structuredClone(DEFAULT_CONFIG);
 const stoppedClock = (): ClockState => ({ running: false, elapsedMs: 0, startedAt: null });
 
 export function clockElapsed(clock: ClockState, now = Date.now()): number {
@@ -46,10 +53,10 @@ function withHistory(state: AppState, game: GameState): AppState {
 }
 
 /** Change a team's score and handle everything that follows (possession, win). */
-function changeScore(state: AppState, teamId: string, next: number): AppState {
+function changeScore(state: AppState, teamId: string, next: number, patch?: Partial<GameState>): AppState {
   const { config, game } = state;
   const current = game.scores[teamId] ?? 0;
-  if (next === current) return state;
+  if (next === current && !patch) return state;
   const scores = { ...game.scores, [teamId]: next };
   const gained = next > current;
 
@@ -61,7 +68,8 @@ function changeScore(state: AppState, teamId: string, next: number): AppState {
     scores,
     possession,
     lastScorer: gained ? teamId : game.lastScorer,
-    scoreBump: { ...game.scoreBump, [teamId]: (game.scoreBump[teamId] ?? 0) + 1 },
+    scoreBump: next === current ? game.scoreBump : { ...game.scoreBump, [teamId]: (game.scoreBump[teamId] ?? 0) + 1 },
+    ...patch,
   };
 
   let clock = state.clock;
@@ -109,52 +117,49 @@ function syncGameToConfig(prev: GameConfig, config: GameConfig, game: GameState)
   }
   const possession =
     config.possession.enabled && game.possession && scores[game.possession] !== undefined ? game.possession : null;
-  return { ...game, scores, gamesWon, possession };
+  const court = config.mode === 'queens' ? syncCourt(game.court, config.teams.map((t) => t.id)) : null;
+  return { ...game, scores, gamesWon, possession, court };
 }
 
 export function reducer(state: AppState, action: Action): AppState {
+  // Note: "lock" only blocks taps on the board itself (handled in the screen code),
+  // so a phone remote can still keep score while the board is locked.
   const { config, game } = state;
-  const blocked = state.locked;
 
   switch (action.type) {
     case 'score': {
-      if (blocked) return state;
-      const next = (game.scores[action.teamId] ?? 0) + action.delta;
+            const next = (game.scores[action.teamId] ?? 0) + action.delta;
       return changeScore(state, action.teamId, next);
     }
     case 'setScore':
-      if (blocked) return state;
-      return changeScore(state, action.teamId, action.value);
+            return changeScore(state, action.teamId, action.value);
 
     case 'quickAction': {
-      if (blocked) return state;
-      const qa = config.quickActions.find((q) => q.id === action.actionId);
+            const qa = config.quickActions.find((q) => q.id === action.actionId);
       if (!qa) return state;
       const cur = game.scores[action.teamId] ?? 0;
       return changeScore(state, action.teamId, qa.kind === 'set' ? qa.amount : cur + qa.amount);
     }
 
     case 'setPossession':
-      if (blocked || !config.possession.enabled) return state;
+      if (!config.possession.enabled) return state;
       return withHistory(state, { ...game, possession: action.teamId });
 
     case 'cyclePossession': {
-      if (blocked || !config.possession.enabled || config.teams.length === 0) return state;
+      if (!config.possession.enabled || config.teams.length === 0) return state;
       const ids = config.teams.map((t) => t.id);
       const i = game.possession ? ids.indexOf(game.possession) : -1;
       return withHistory(state, { ...game, possession: ids[(i + 1) % ids.length] });
     }
 
     case 'setPeriod': {
-      if (blocked) return state;
-      const value = Math.max(1, Math.min(99, action.value));
+            const value = Math.max(1, Math.min(99, action.value));
       if (value === game.period) return state;
       return withHistory(state, { ...game, period: value });
     }
 
     case 'nextPeriod': {
-      if (blocked) return state;
-      return {
+            return {
         ...withHistory(state, { ...game, period: Math.min(99, game.period + 1) }),
         clock: stoppedClock(),
       };
@@ -220,15 +225,22 @@ export function reducer(state: AppState, action: Action): AppState {
       let clock = state.clock;
       if (action.config.clock.mode !== config.clock.mode || action.config.clock.durationSec !== config.clock.durationSec)
         clock = stoppedClock();
+      // Switching between standard and Queen of the Court starts a fresh game.
+      const modeChanged = action.config.mode !== config.mode;
       return {
         ...state,
         config: action.config,
-        game: syncGameToConfig(config, action.config, game),
-        clock,
+        game: modeChanged
+          ? freshGame(action.config, { gamesWon: syncGameToConfig(config, action.config, game).gamesWon, results: game.results })
+          : syncGameToConfig(config, action.config, game),
+        clock: modeChanged ? stoppedClock() : clock,
+        history: modeChanged ? [] : state.history,
       };
     }
     case 'loadPreset': {
-      const cfg = structuredClone(action.preset.config);
+      const defaults = freshDefaults();
+      const cfg: GameConfig = { ...defaults, ...structuredClone(action.preset.config) };
+      cfg.queens = { ...defaults.queens, ...cfg.queens };
       return {
         ...state,
         config: cfg,
@@ -257,5 +269,32 @@ export function reducer(state: AppState, action: Action): AppState {
 
     case 'toggleLock':
       return { ...state, locked: !state.locked };
+
+    // ----- Queen of the Court -----
+    case 'rallyWin': {
+      if (config.mode !== 'queens' || !game.court) return state;
+      const { court } = game;
+      if (action.teamId !== court.a && action.teamId !== court.b) return state;
+      const nextCourt = rotateCourt(config, court, action.teamId);
+      const cur = game.scores[action.teamId] ?? 0;
+      const earns = rallyEarnsPoint(config, court, action.teamId);
+      return changeScore(state, action.teamId, earns ? cur + 1 : cur, { court: nextCourt });
+    }
+    case 'shuffleCourt': {
+      if (config.mode !== 'queens') return state;
+      return withHistory(state, { ...game, court: initialCourt(shuffled(config.teams.map((t) => t.id))) });
+    }
+
+    case 'clearResults':
+      return {
+        ...state,
+        game: { ...game, results: [], gamesWon: Object.fromEntries(config.teams.map((t) => [t.id, 0])) },
+      };
+
+    // ----- phone remote -----
+    case 'remoteEnable':
+      return { ...state, remote: { enabled: true, room: action.room } };
+    case 'remoteDisable':
+      return { ...state, remote: { ...state.remote, enabled: false } };
   }
 }

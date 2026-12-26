@@ -15,6 +15,7 @@ export function initialState(): AppState {
     presets: [],
     activePresetId: BUILT_IN_PRESETS[0].id,
     locked: false,
+    remote: { enabled: false, room: '' },
   };
 }
 
@@ -37,10 +38,12 @@ export function loadState(): AppState {
         possession: { ...fresh.config.possession, ...saved.config.possession },
         clock: { ...fresh.config.clock, ...saved.config.clock },
         periods: { ...fresh.config.periods, ...saved.config.periods },
+        queens: { ...fresh.config.queens, ...saved.config.queens },
       },
       game: { ...freshGame(saved.config), ...saved.game },
       history: saved.history ?? [],
       presets: saved.presets ?? [],
+      remote: saved.remote ?? fresh.remote,
     } as AppState;
   } catch {
     return initialState();

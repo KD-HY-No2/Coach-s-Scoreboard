@@ -4,7 +4,8 @@ import { useAppState, useDispatch } from '../state/store';
 import { isGamePoint } from '../state/logic';
 import { shade, textOn } from '../lib/util';
 import { tick } from '../lib/sound';
-import { IconMinus, IconPencil } from './Icons';
+import { IconCrown, IconMinus, IconPencil } from './Icons';
+import { courtRole, roleLabel } from './courtRoles';
 
 interface Props {
   team: TeamConfig;
@@ -18,9 +19,12 @@ export function TeamPanel({ team, index, showKeyHint }: Props) {
   const [editing, setEditing] = useState(false);
 
   const score = game.scores[team.id] ?? 0;
-  const tap = config.scoring.tapAmount;
+  const queens = config.mode === 'queens';
+  const role = courtRole(game.court, team.id);
+  const tap = queens ? 1 : config.scoring.tapAmount;
   const gamePoint = isGamePoint(config, game, team.id);
-  const hasBall = config.possession.enabled && game.possession === team.id;
+  const showPossession = config.possession.enabled && !queens;
+  const hasBall = showPossession && game.possession === team.id;
   const won = game.ended?.winnerId === team.id;
   const wins = game.gamesWon[team.id] ?? 0;
   const digits = String(Math.abs(score)).length + (score < 0 ? 1 : 0);
@@ -40,6 +44,13 @@ export function TeamPanel({ team, index, showKeyHint }: Props) {
     tick();
     dispatch({ type: 'score', teamId: team.id, delta });
   };
+  // Main tap: a point in a normal game; in Queen of the Court, "this team won the rally"
+  const primary = () => {
+    if (!queens) return add(tap);
+    if (locked || !role.onCourt) return;
+    tick();
+    dispatch({ type: 'rallyWin', teamId: team.id });
+  };
 
   return (
     <div
@@ -49,14 +60,15 @@ export function TeamPanel({ team, index, showKeyHint }: Props) {
         hasBall && 'has-ball',
         won && 'winner',
         locked && 'locked',
+        queens && (role.onCourt ? 'on-court' : 'off-court'),
       ]
         .filter(Boolean)
         .join(' ')}
       style={style}
       role="button"
       tabIndex={-1}
-      aria-label={`${team.name}: ${score}. Click to add ${tap}.`}
-      onClick={() => add(tap)}
+      aria-label={queens ? `${team.name}: ${score}. ${role.onCourt ? 'Click if they won the rally.' : roleLabel(role, config.queens.rotation)}` : `${team.name}: ${score}. Click to add ${tap}.`}
+      onClick={primary}
       onContextMenu={(e) => {
         // right-click removes a point (handy with a mouse)
         e.preventDefault();
@@ -85,7 +97,14 @@ export function TeamPanel({ team, index, showKeyHint }: Props) {
         )}
       </div>
 
-      {config.possession.enabled && (
+      {queens && (
+        <div className={`court-badge ${role.side === 'a' && config.queens.rotation === 'queenSide' ? 'queen' : ''} ${role.onCourt ? 'on' : ''}`}>
+          {role.side === 'a' && config.queens.rotation === 'queenSide' && <IconCrown />}
+          {roleLabel(role, config.queens.rotation)}
+        </div>
+      )}
+
+      {showPossession && (
         <button
           className={`possession ${hasBall ? 'on' : ''}`}
           onClick={(e) => {
@@ -126,7 +145,7 @@ export function TeamPanel({ team, index, showKeyHint }: Props) {
       </div>
 
       {showKeyHint && index < 9 && <kbd className="key-hint">{index + 1}</kbd>}
-      {!locked && <span className="tap-ghost">+{tap}</span>}
+      {!locked && (!queens || role.onCourt) && <span className="tap-ghost">{queens ? 'Won rally' : `+${tap}`}</span>}
     </div>
   );
 }

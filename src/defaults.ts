@@ -14,8 +14,8 @@ export const PALETTE = [
   '#3a3f4b', // charcoal
 ];
 
-export const DEFAULT_TEAM_NAMES = ['Home', 'Guest', 'Team 3', 'Team 4', 'Team 5', 'Team 6'];
-export const MAX_TEAMS = 6;
+export const DEFAULT_TEAM_NAMES = ['Home', 'Guest'];
+export const MAX_TEAMS = 8;
 
 export function makeTeam(index: number): TeamConfig {
   return {
@@ -28,6 +28,8 @@ export function makeTeam(index: number): TeamConfig {
 
 const base = (overrides: Partial<GameConfig>): GameConfig => ({
   sport: 'Custom',
+  mode: 'standard',
+  queens: { rotation: 'queenSide', scoreOnlyOnQueenSide: false },
   teams: [makeTeam(0), makeTeam(1)],
   scoring: { tapAmount: 1, target: null, winBy2: false, cap: null, gamePointGlow: true },
   possession: { enabled: false, label: 'Poss', autoToScorer: false },
@@ -86,6 +88,17 @@ export const BUILT_IN_PRESETS: Preset[] = [
     config: base({
       sport: 'Quick game',
       scoring: { tapAmount: 1, target: 11, winBy2: true, cap: 15, gamePointGlow: true },
+    }),
+  },
+  {
+    id: 'builtin-queens',
+    name: 'Queen of the Court',
+    builtIn: true,
+    config: base({
+      sport: 'Volleyball',
+      mode: 'queens',
+      teams: [0, 1, 2, 3].map((i) => ({ ...makeTeam(i), name: `Team ${i + 1}` })),
+      clock: { mode: 'down', durationSec: 10 * 60, buzzer: true, stopAtWin: true },
     }),
   },
   {

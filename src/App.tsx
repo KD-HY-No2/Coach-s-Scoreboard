@@ -10,15 +10,18 @@ import { PresetsPanel } from './components/PresetsPanel';
 import { HelpPanel } from './components/HelpPanel';
 import { ClockEditor } from './components/ClockEditor';
 import { ConfirmDialog } from './components/Modal';
+import { RemotePanel } from './components/RemotePanel';
+import { ResultsPanel } from './components/ResultsPanel';
 import {
-  IconExpand, IconKeyboard, IconLock, IconNewGame, IconPresets, IconSettings, IconShrink, IconUndo, IconUnlock,
+  IconExpand, IconKeyboard, IconLock, IconNewGame, IconPhone, IconPresets, IconSettings, IconShrink, IconTrophy, IconUndo, IconUnlock,
 } from './components/Icons';
+import { useRemoteHost } from './remote/useRemoteHost';
 import { useWakeLock } from './hooks/useWakeLock';
 import { fullscreenSupported, toggleFullscreen, useIsFullscreen } from './hooks/useFullscreen';
 import { hasFinePointer, useViewport } from './hooks/useViewport';
 import { primeAudio, tick } from './lib/sound';
 
-type Panel = 'settings' | 'presets' | 'help' | 'newGame' | 'clock' | null;
+type Panel = 'settings' | 'presets' | 'help' | 'newGame' | 'clock' | 'remote' | 'results' | null;
 
 export default function App() {
   const state = useAppState();
@@ -29,6 +32,7 @@ export default function App() {
   const isFs = useIsFullscreen();
   const fine = useMemo(hasFinePointer, []);
   useWakeLock();
+  const link = useRemoteHost();
 
   const presetName =
     state.presets.find((p) => p.id === state.activePresetId)?.name ??
@@ -49,22 +53,31 @@ export default function App() {
       primeAudio();
 
       const teams = config.teams;
-      const tap = config.scoring.tapAmount;
+      const queens = config.mode === 'queens';
+      const tap = queens ? 1 : config.scoring.tapAmount;
       const sign = e.shiftKey ? -1 : 1;
+      // In Queen of the Court, a plain key press means "this team won the rally"; Shift fixes the score.
+      const hit = (teamId: string) => {
+        tick();
+        if (queens && !e.shiftKey) dispatch({ type: 'rallyWin', teamId });
+        else dispatch({ type: 'score', teamId, delta: sign * tap });
+      };
       const digit = /^(Digit|Numpad)([1-9])$/.exec(e.code);
       if (digit && !e.ctrlKey) {
         const team = teams[Number(digit[2]) - 1];
         if (team && !locked) {
           e.preventDefault();
-          tick();
-          dispatch({ type: 'score', teamId: team.id, delta: sign * tap });
+          hit(team.id);
         }
         return;
       }
       if ((e.key === 'ArrowLeft' || e.key === 'ArrowRight') && teams.length >= 2 && !locked) {
         e.preventDefault();
-        const team = e.key === 'ArrowLeft' ? teams[0] : teams[teams.length - 1];
-        dispatch({ type: 'score', teamId: team.id, delta: sign * tap });
+        // Queen of the Court: left = Queen's side (court side A), right = challenger (side B)
+        const id = queens
+          ? e.key === 'ArrowLeft' ? game.court?.a : game.court?.b
+          : (e.key === 'ArrowLeft' ? teams[0] : teams[teams.length - 1]).id;
+        if (id) hit(id);
         return;
       }
       const k = e.key.toLowerCase();
@@ -79,6 +92,8 @@ export default function App() {
         case '[': dispatch({ type: 'setPeriod', value: game.period - 1 }); break;
         case ']': dispatch({ type: 'setPeriod', value: game.period + 1 }); break;
         case 'n': askNewGame(); break;
+        case 'r': setPanel('results'); break;
+        case 'm': setPanel('remote'); break;
         case 'l': dispatch({ type: 'toggleLock' }); break;
         case 'f': toggleFullscreen(); break;
         case 's': setPanel('settings'); break;
@@ -92,7 +107,7 @@ export default function App() {
   // ---------- layout: how many columns fit best ----------
   const n = config.teams.length;
   const landscape = w >= h;
-  const cols = landscape ? (n <= 3 ? n : n === 4 ? 2 : 3) : n <= 3 ? 1 : 2;
+  const cols = landscape ? (n <= 3 ? n : n === 4 ? 2 : n <= 6 ? 3 : 4) : n <= 3 ? 1 : 2;
 
   return (
     <div className={`app theme-${config.theme} ${locked ? 'is-locked' : ''}`} onPointerDown={primeAudio}>
@@ -107,6 +122,18 @@ export default function App() {
           </button>
         </div>
         <div className="toolbar-group">
+          <button
+            className={`icon-btn remote-btn ${link.status}`}
+            onClick={() => setPanel('remote')}
+            title={link.remotes > 0 ? `${link.remotes} phone remote${link.remotes === 1 ? '' : 's'} connected` : 'Phone remote (M)'}
+            aria-label="Phone remote"
+          >
+            <IconPhone />
+            {link.status !== 'off' && <span className={`status-dot ${link.remotes > 0 ? 'paired' : ''}`} />}
+          </button>
+          <button className="icon-btn" onClick={() => setPanel('results')} title="Results (R)" aria-label="Results">
+            <IconTrophy />
+          </button>
           <button className="icon-btn" onClick={() => dispatch({ type: 'undo' })} disabled={history.length === 0} title="Undo (Z)" aria-label="Undo">
             <IconUndo />
           </button>
@@ -149,6 +176,8 @@ export default function App() {
       {panel === 'presets' && <PresetsPanel onClose={() => setPanel(null)} />}
       {panel === 'help' && <HelpPanel onClose={() => setPanel(null)} />}
       {panel === 'clock' && <ClockEditor onClose={() => setPanel(null)} />}
+      {panel === 'remote' && <RemotePanel onClose={() => setPanel(null)} status={link.status} remotes={link.remotes} />}
+      {panel === 'results' && <ResultsPanel onClose={() => setPanel(null)} />}
       {panel === 'newGame' && (
         <ConfirmDialog
           title="Start a new game?"

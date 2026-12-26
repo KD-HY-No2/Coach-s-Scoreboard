@@ -19,22 +19,23 @@ A fully customizable scoreboard for competitive practice games. It runs in any w
 - **Full keyboard control** for laptops. Press **?** in the app to see the shortcuts.
 - **Installable** to a home screen or desktop. Works offline.
 
-## Coming next
+## Phase 2
 
-- Phone as a remote (QR-code pairing)
-- King/Queen of the Court rotation with a challenger queue and total points tracking
-- Practice results log
+- **Phone remote:** tap the phone icon, scan the QR code, and keep score from your phone. The phone still works while the board is locked. It reconnects by itself after a refresh or a Wi-Fi blip.
+- **Queen of the Court:** every team keeps its own score box. Tap the team on court that won the rally, and the line rotates automatically. You can choose "winner moves to the Queen's side" or "loser swaps out", plus an optional "points only on the Queen's side" rule.
+- **Results log:** the trophy icon shows games won and a game-by-game list for the day.
 
 ## For developers
 
 ```bash
 npm install
-npm run dev      # local development
+npm run dev          # local development (app)
+npm run dev:server   # local server for the phone remote (after npm run build)
 npm test         # rule tests
 npm run build    # production build in /dist
 ```
 
-Built with React, TypeScript and Vite.
+Built with React, TypeScript and Vite. `server/index.js` is a small Node server: it serves the app and passes messages between a scoreboard and its phone remotes. It stores nothing.
 
 ## Deployment (Fly.io)
 

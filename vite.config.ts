@@ -27,9 +27,14 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,svg,woff2}'],
+        navigateFallbackDenylist: [/^\/ws/, /^\/healthz/],
       },
     }),
   ],
+  // During development, pass remote connections to the local server (npm run dev:server)
+  server: {
+    proxy: { '/ws': { target: 'ws://localhost:8080', ws: true } },
+  },
   test: {
     environment: 'node',
   },

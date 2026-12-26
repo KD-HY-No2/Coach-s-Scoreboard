@@ -58,9 +58,10 @@ describe('scoring', () => {
     expect(s.game.gamesWon.t1).toBe(1);
   });
 
-  it('locked board ignores taps', () => {
+  it('lock only blocks the board screen, so the remote can still score', () => {
     const s = run(load('Volleyball'), { type: 'toggleLock' }, ...points('t1', 3));
-    expect(s.game.scores.t1).toBe(0);
+    expect(s.locked).toBe(true);
+    expect(s.game.scores.t1).toBe(3);
   });
 
   it('renaming a team keeps the score', () => {
@@ -79,5 +80,81 @@ describe('scoring', () => {
     cfg.teams = [...cfg.teams, { id: 't3', name: 'C', color: '#000', handicap: 0 }];
     expect(findWinner(cfg, { t1: 11, t2: 10, t3: 3 })).toBeNull();
     expect(findWinner(cfg, { t1: 12, t2: 10, t3: 3 })).toBe('t1');
+  });
+
+  it('clear results resets games won but not the current score', () => {
+    let s = run(load('First to 11'), ...points('t1', 11), { type: 'nextGame' }, ...points('t2', 2));
+    s = reducer(s, { type: 'clearResults' });
+    expect(s.game.results).toEqual([]);
+    expect(s.game.gamesWon.t1).toBe(0);
+    expect(s.game.scores.t2).toBe(2);
+  });
+});
+
+describe('Queen of the Court', () => {
+  const queens = (patch: Partial<AppState['config']['queens']> = {}) => {
+    const s = load('Queen of the Court');
+    return reducer(s, { type: 'updateConfig', config: { ...s.config, queens: { ...s.config.queens, ...patch } } });
+  };
+  const win = (teamId: string): Action => ({ type: 'rallyWin', teamId });
+
+  it('starts with teams 1 and 2 on court, the rest in line', () => {
+    expect(queens().game.court).toEqual({ a: 't1', b: 't2', queue: ['t3', 't4'] });
+  });
+
+  it("queen's side: a winning challenger moves to the queen side", () => {
+    const s = run(queens(), win('t2'));
+    expect(s.game.court).toEqual({ a: 't2', b: 't3', queue: ['t4', 't1'] });
+    expect(s.game.scores.t2).toBe(1);
+  });
+
+  it("queen's side: a winning queen stays, challenger goes to the back", () => {
+    const s = run(queens(), win('t1'));
+    expect(s.game.court).toEqual({ a: 't1', b: 't3', queue: ['t4', 't2'] });
+  });
+
+  it('replace loser: winner stays where they are', () => {
+    const s = run(queens({ rotation: 'replaceLoser' }), win('t2'));
+    expect(s.game.court).toEqual({ a: 't3', b: 't2', queue: ['t4', 't1'] });
+  });
+
+  it("points only on queen's side: challenger win moves up but scores nothing", () => {
+    let s = run(queens({ scoreOnlyOnQueenSide: true }), win('t2'));
+    expect(s.game.scores.t2).toBe(0);
+    expect(s.game.court?.a).toBe('t2');
+    s = run(s, win('t2'));
+    expect(s.game.scores.t2).toBe(1);
+  });
+
+  it('teams waiting in line cannot win a rally', () => {
+    const s = run(queens(), win('t4'));
+    expect(s.game.court).toEqual({ a: 't1', b: 't2', queue: ['t3', 't4'] });
+  });
+
+  it('undo puts the line-up back too', () => {
+    const s = run(queens(), win('t2'), { type: 'undo' });
+    expect(s.game.court).toEqual({ a: 't1', b: 't2', queue: ['t3', 't4'] });
+    expect(s.game.scores.t2).toBe(0);
+  });
+
+  it('every team keeps its own running total', () => {
+    const s = run(queens(), win('t1'), win('t1'), win('t4'), win('t2'));
+    expect(s.game.scores).toEqual({ t1: 2, t2: 1, t3: 0, t4: 1 });
+  });
+
+  it('adding a team puts them at the back of the line', () => {
+    let s = queens();
+    s = reducer(s, { type: 'updateConfig', config: { ...s.config, teams: [...s.config.teams, { id: 't5', name: 'E', color: '#000', handicap: 0 }] } });
+    expect(s.game.court?.queue).toEqual(['t3', 't4', 't5']);
+  });
+});
+
+describe('remote safety', () => {
+  it('allows scoring but not changing setup', async () => {
+    const { sanitizeRemoteAction } = await import('../remote/protocol');
+    expect(sanitizeRemoteAction({ type: 'score', teamId: 't1', delta: 1 })).toEqual({ type: 'score', teamId: 't1', delta: 1 });
+    expect(sanitizeRemoteAction({ type: 'updateConfig', config: {} })).toBeNull();
+    expect(sanitizeRemoteAction({ type: 'score', teamId: 't1', delta: 1e9 })).toBeNull();
+    expect(sanitizeRemoteAction({ type: 'clockToggle', now: 1 }, 500)).toEqual({ type: 'clockToggle', now: 500 });
   });
 });
